@@ -1,0 +1,34 @@
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Network Speed Monitor</title>
+  </head>
+  <body>
+    <div class="container">
+      <h1>📡 Network Speed Monitor</h1>
+      
+      <div class="speed-container">
+        <div class="speed-card download">
+          <div class="speed-icon">↓</div>
+          <div class="speed-label">Download</div>
+          <div class="speed-value" id="download-speed">0 KB/s</div>
+          <div class="speed-chart" id="download-chart"></div>
+        </div>
+        
+        <div class="speed-card upload">
+          <div class="speed-icon">↑</div>
+          <div class="speed-label">Upload</div>
+          <div class="speed-value" id="upload-speed">0 KB/s</div>
+          <div class="speed-chart" id="upload-chart"></div>
+        </div>
+      </div>
+      
+      <div class="info">
+        <p>Real-time monitoring • Updates every second</p>
+      </div>
+    </div>
+    <script type="module" src="/src/renderer.ts"></script>
+  </body>
+</html>
