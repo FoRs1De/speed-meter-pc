@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Tray, Menu, nativeImage } from "electron";
-import si from "systeminformation";
+import si, { Systeminformation } from "systeminformation";
 import path from "node:path";
 import started from "electron-squirrel-startup";
 
@@ -12,6 +12,9 @@ let tray: Tray | null = null;
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 let lastStats = { rx: 0, tx: 0, timestamp: Date.now() };
+let selectedInterface: string | null = null; // Selected network interface
+let availableInterfaces: Array<{ iface: string; name: string }> = []; // List of available interfaces with friendly names
+let contextMenu: Menu | null = null; // Store reference to context menu
 
 // Function to format bytes to KB/s or MB/s
 function formatBytes(bytes: number): string {
@@ -25,7 +28,7 @@ const createWindow = () => {
   mainWindow = new BrowserWindow({
     width: 400,
     height: 350,
-    show: true, // Show window on startup
+    show: false, // Don't show window on startup - only tray icon
     frame: true,
     resizable: true,
     webPreferences: {
@@ -63,7 +66,17 @@ async function measureSpeed() {
     const elapsed = (now - lastStats.timestamp) / 1000; // seconds
 
     if (networkStats && networkStats.length > 0) {
-      const stats = networkStats[0]; // Get first active interface
+      // Find the selected interface or use the first one
+      let stats = networkStats[0];
+
+      if (selectedInterface) {
+        const selectedStats = networkStats.find(
+          (stat) => stat.iface === selectedInterface
+        );
+        if (selectedStats) {
+          stats = selectedStats;
+        }
+      }
 
       // Calculate speed (bytes per second)
       const download =
@@ -88,6 +101,75 @@ async function measureSpeed() {
     console.error("Error measuring speed:", error);
   }
   return { download: 0, upload: 0 };
+}
+
+// Get friendly name for network interface
+function getFriendlyName(
+  iface: string,
+  ifaceDetails: Systeminformation.NetworkInterfacesData | undefined
+): string {
+  // Check if it's a WiFi/wireless interface
+  const isWiFi =
+    ifaceDetails?.type === "wireless" ||
+    iface.toLowerCase().includes("wi-fi") ||
+    iface.toLowerCase().includes("wifi") ||
+    iface.toLowerCase().includes("wlan") ||
+    (iface.toLowerCase().startsWith("en") && ifaceDetails?.type !== "wired");
+
+  // Check if it's ethernet/wired
+  const isEthernet =
+    ifaceDetails?.type === "wired" ||
+    iface.toLowerCase().includes("ethernet") ||
+    iface.toLowerCase().includes("eth");
+
+  // Return friendly name based on type
+  if (isWiFi) {
+    return "WiFi";
+  } else if (isEthernet) {
+    return "Ethernet";
+  } else if (iface.includes("bridge")) {
+    return `Bridge (${iface})`;
+  } else if (iface.includes("lo") || iface.includes("loopback")) {
+    return "Loopback";
+  }
+
+  // Default: return the interface name
+  return iface;
+}
+
+// Get list of available network interfaces
+async function getNetworkInterfaces() {
+  try {
+    const [networkStats, networkInterfaces] = await Promise.all([
+      si.networkStats(),
+      si.networkInterfaces(),
+    ]);
+
+    // Create a map of interface details for quick lookup
+    const ifaceDetailsMap = new Map<
+      string,
+      Systeminformation.NetworkInterfacesData
+    >();
+    networkInterfaces.forEach((iface) => {
+      ifaceDetailsMap.set(iface.iface, iface);
+    });
+
+    // Get friendly names for all interfaces
+    availableInterfaces = networkStats.map((stat) => ({
+      iface: stat.iface,
+      name: getFriendlyName(stat.iface, ifaceDetailsMap.get(stat.iface)),
+    }));
+
+    // Set default interface if not already set
+    if (!selectedInterface && availableInterfaces.length > 0) {
+      selectedInterface = availableInterfaces[0].iface;
+    }
+
+    return availableInterfaces;
+  } catch (error) {
+    console.error("Error getting network interfaces:", error);
+    return [];
+  }
 }
 
 // Monitor network speed continuously
@@ -126,24 +208,37 @@ function startNetworkMonitoring() {
   }, 1000); // Update every second
 }
 
-function createTray() {
-  // Create a tray icon
-  const icon = nativeImage.createEmpty();
-  tray = new Tray(icon);
+async function updateTrayMenu() {
+  if (!tray) return;
 
-  // On macOS, set initial title
-  if (process.platform === "darwin") {
-    tray.setTitle("↓0 KB/s ↑0 KB/s");
-  } else {
-    tray.setToolTip("Network Speed Monitor");
-  }
+  // Get fresh list of interfaces
+  await getNetworkInterfaces();
 
-  const contextMenu = Menu.buildFromTemplate([
+  // Build submenu for network interfaces
+  const interfaceMenuItems = availableInterfaces.map((ifaceInfo) => ({
+    label: ifaceInfo.name,
+    type: "radio" as const,
+    checked: ifaceInfo.iface === selectedInterface,
+    click: () => {
+      selectedInterface = ifaceInfo.iface;
+      // Reset stats when changing interface
+      lastStats = { rx: 0, tx: 0, timestamp: Date.now() };
+      updateTrayMenu(); // Update menu to show new selection
+    },
+  }));
+
+  contextMenu = Menu.buildFromTemplate([
     {
-      label: "Show Speed Monitor",
+      label: "Open Monitor",
       click: () => {
         mainWindow?.show();
+        mainWindow?.focus();
       },
+    },
+    { type: "separator" },
+    {
+      label: "Network Interface",
+      submenu: interfaceMenuItems,
     },
     { type: "separator" },
     {
@@ -156,21 +251,36 @@ function createTray() {
   ]);
 
   tray.setContextMenu(contextMenu);
+}
 
-  // Show window on tray icon click (works on Windows/Linux)
+function createTray() {
+  // Create a tray icon
+  const icon = nativeImage.createEmpty();
+  tray = new Tray(icon);
+
+  // On macOS, set initial title
+  if (process.platform === "darwin") {
+    tray.setTitle("↓0 KB/s ↑0 KB/s");
+  } else {
+    tray.setToolTip("Network Speed Monitor");
+  }
+
+  // Initial menu creation
+  updateTrayMenu();
+
+  // Show menu on tray icon click (instead of toggling window)
   tray.on("click", () => {
-    if (mainWindow?.isVisible()) {
-      mainWindow.hide();
-    } else {
-      mainWindow?.show();
+    if (tray && contextMenu) {
+      tray.popUpContextMenu(contextMenu);
     }
   });
 }
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
-app.on("ready", () => {
+app.on("ready", async () => {
   createWindow();
+  await getNetworkInterfaces(); // Get interfaces first
   createTray();
   startNetworkMonitoring();
 });
