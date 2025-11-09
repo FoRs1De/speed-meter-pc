@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Network Speed Icon Generator</title>
+</head>
+<body>
+    <canvas id="canvas" width="512" height="512"></canvas>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Background - gradient circle
+        const gradient = ctx.createRadialGradient(256, 256, 50, 256, 256, 256);
+        gradient.addColorStop(0, '#4CAF50');
+        gradient.addColorStop(1, '#2E7D32');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(256, 256, 240, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Draw download arrow (down)
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(200, 180);
+        ctx.lineTo(200, 280);
+        ctx.lineTo(150, 280);
+        ctx.lineTo(225, 350);
+        ctx.lineTo(300, 280);
+        ctx.lineTo(250, 280);
+        ctx.lineTo(250, 180);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Draw upload arrow (up)
+        ctx.beginPath();
+        ctx.moveTo(262, 332);
+        ctx.lineTo(262, 232);
+        ctx.lineTo(212, 232);
+        ctx.lineTo(287, 162);
+        ctx.lineTo(362, 232);
+        ctx.lineTo(312, 232);
+        ctx.lineTo(312, 332);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Save as PNG
+        canvas.toBlob(blob => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'icon.png';
+            a.click();
+        });
+        
+        console.log('Icon generated! Right-click canvas to save as PNG.');
+    </script>
+</body>
+</html>

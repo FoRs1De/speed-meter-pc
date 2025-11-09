@@ -10,6 +10,9 @@ import { FuseV1Options, FuseVersion } from "@electron/fuses";
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
+    icon: "./build/icons/icon", // Electron автоматически выберет .ico или .icns
+    name: "Network Speed Monitor",
+    executableName: "NetworkSpeedMonitor",
   },
   rebuildConfig: {},
   makers: [
@@ -17,7 +20,9 @@ const config: ForgeConfig = {
     new MakerDMG(
       {
         format: "ULFO", // Compressed format for smaller file size
-        name: "NetworkSpeedMonitor",
+        name: "Network Speed Monitor",
+        icon: "./build/icons/icon.icns",
+        background: "./build/icons/icon.png",
       },
       ["darwin"]
     ),
